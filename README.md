@@ -34,16 +34,11 @@ Python, MQTT, Eclipse Mosquitto, Paho-MQTT, Flask, Flask-SocketIO, SQLite, HTML,
 
 ## Run locally (Windows / VS Code)
 1. Install [Eclipse Mosquitto](https://mosquitto.org/download/).
-2. Create and activate a virtual environment:
-   ```powershell
-   python -m venv venv
-   venv\Scripts\activate
-   ```
-3. Install packages: `python -m pip install -r requirements.txt`
-4. Start the broker (if not already running): `mosquitto -v`
-5. In another terminal run: `python app.py`
-6. In a third terminal run: `python device_simulator.py`
-7. Open http://127.0.0.1:5000
+2. Install packages: `python -m pip install -r requirements.txt`
+3. Start the broker (if not already running): `mosquitto -v or & "C:\Program Files\mosquitto\mosquitto.exe" -v  `
+4. In another terminal run: `python app.py`
+5. In a third terminal run: `python device_simulator.py`
+6. Open http://127.0.0.1:5000
 
 ## MQTT topics
 | Topic | Direction | Purpose |
