@@ -83,10 +83,3 @@ Inspect the database using a SQLite viewer. DB files are excluded from version c
 - Commands update a simulated actuator variable.
 - The recent history chart uses backend memory and resets when the backend restarts.
 
-## Resume description
-**IoT Device Monitoring and Remote Control System** | Python, MQTT, Flask, REST API, Flask-SocketIO, SQLite
-- Developed a software-based IoT simulation using MQTT publish/subscribe messaging to transmit simulated sensor telemetry and remote actuator commands.
-- Implemented REST APIs and WebSocket-based dashboard updates for real-time monitoring of temperature, humidity, and light intensity.
-- Added threshold-based alerts and SQLite storage for telemetry readings and event logs.
-
-Present this as a **software-based simulation**.
