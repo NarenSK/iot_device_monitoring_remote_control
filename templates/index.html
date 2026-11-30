@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IoT Device Monitoring</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+</head>
+<body>
+  <main class="container">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">PYTHON-BASED IOT SIMULATION</p>
+        <h1>Device Monitoring</h1>
+        <p class="subtitle">Live telemetry and remote actuator control</p>
+      </div>
+      <div class="connection">
+        <span id="connectionDot" class="dot offline"></span>
+        <span id="connectionText">Connecting...</span>
+      </div>
+    </header>
+
+    <section class="device-strip">
+      <div><span class="muted">DEVICE</span><strong id="deviceId">device-01</strong></div>
+      <div><span class="muted">DATA SOURCE</span><strong>Simulated values</strong></div>
+      <div><span class="muted">LAST UPDATE</span><strong id="lastUpdate">Waiting for data</strong></div>
+    </section>
+
+    <section class="metrics">
+      <article class="metric-card">
+        <p>Temperature</p><div><strong id="temperature">--</strong><span>°C</span></div>
+        <small>Simulated temperature sensor</small>
+      </article>
+      <article class="metric-card">
+        <p>Humidity</p><div><strong id="humidity">--</strong><span>%</span></div>
+        <small>Simulated humidity sensor</small>
+      </article>
+      <article class="metric-card">
+        <p>Light intensity</p><div><strong id="light">--</strong><span> / 1000</span></div>
+        <small>Simulated light sensor</small>
+      </article>
+    </section>
+
+    <section class="grid">
+      <article class="panel">
+        <div class="panel-heading">
+          <div><h2>Sensor history</h2><p>Recent temperature readings</p></div>
+          <span class="live-label">● LIVE</span>
+        </div>
+        <canvas id="chart" height="150"></canvas>
+        <div class="chart-foot"><span>Older</span><span>Latest</span></div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading">
+          <div><h2>Actuator control</h2><p>Send a command to the simulated device</p></div>
+        </div>
+        <div class="actuator-state">
+          <span class="muted">SIMULATED LED / ACTUATOR</span>
+          <strong id="actuatorState" class="state-off">OFF</strong>
+        </div>
+        <div class="controls">
+          <button id="onButton" class="button primary" onclick="sendCommand('LED_ON')">Turn ON</button>
+          <button id="offButton" class="button secondary" onclick="sendCommand('LED_OFF')">Turn OFF</button>
+        </div>
+        <p id="commandMessage" class="message">Waiting for device connection.</p>
+      </article>
+    </section>
+
+    <section class="panel alerts-panel">
+      <div class="panel-heading">
+        <div><h2>System alerts</h2><p>Threshold-based notifications</p></div>
+      </div>
+      <ul id="alerts"><li class="no-alert">No alerts received yet.</li></ul>
+      <p class="threshold-note">Demo thresholds: temperature ≥ 32°C · humidity ≥ 75%</p>
+    </section>
+
+    <footer>Academic software simulation · No physical sensors or actuators connected</footer>
+  </main>
+
+  <script>
+    const socket = io();
+    const points = [];
+    const maxPoints = 30;
+    const $ = (id) => document.getElementById(id);
+
+    socket.on("connect", () => {
+      $("connectionDot").className = "dot online";
+      $("connectionText").textContent = "Dashboard connected";
+      refreshStatus();
+    });
+
+    socket.on("disconnect", () => {
+      $("connectionDot").className = "dot offline";
+      $("connectionText").textContent = "Dashboard disconnected";
+    });
+
+    socket.on("telemetry_update", updateReading);
+    socket.on("alert_update", updateAlerts);
+    socket.on("command_sent", (data) => {
+      $("commandMessage").textContent = `Command sent: ${data.action}`;
+    });
+
+    function updateReading(data) {
+      $("temperature").textContent = Number(data.temperature_c).toFixed(1);
+      $("humidity").textContent = Number(data.humidity_percent).toFixed(1);
+      $("light").textContent = data.light_level;
+      $("deviceId").textContent = data.device_id || "device-01";
+      $("lastUpdate").textContent = new Date(data.timestamp).toLocaleTimeString();
+      $("actuatorState").textContent = data.actuator_on ? "ON" : "OFF";
+      $("actuatorState").className = data.actuator_on ? "state-on" : "state-off";
+
+      points.push(Number(data.temperature_c));
+      if (points.length > maxPoints) points.shift();
+      drawChart();
+      updateAlerts(data.alerts || []);
+    }
+
+    function updateAlerts(alerts) {
+      const list = $("alerts");
+      list.innerHTML = "";
+      if (!alerts || alerts.length === 0) {
+        list.innerHTML = '<li class="no-alert">All readings are within configured thresholds.</li>';
+        return;
+      }
+      alerts.forEach((alert) => {
+        const li = document.createElement("li");
+        li.className = "alert-item";
+        li.textContent = alert;
+        list.appendChild(li);
+      });
+    }
+
+    async function sendCommand(action) {
+      $("commandMessage").textContent = "Sending command...";
+      try {
+        const response = await fetch("/api/command", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({action})
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Command failed");
+        $("commandMessage").textContent = `Published ${action}. Waiting for device update...`;
+      } catch (error) {
+        $("commandMessage").textContent = error.message;
+      }
+    }
+
+    async function refreshStatus() {
+      try {
+        const response = await fetch("/api/status");
+        const status = await response.json();
+        if (status.latest) updateReading(status.latest);
+        if (!status.mqtt_connected) {
+          $("commandMessage").textContent = "MQTT broker not connected. Start Mosquitto.";
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    function drawChart() {
+      const canvas = $("chart");
+      const ctx = canvas.getContext("2d");
+      const width = canvas.width = canvas.clientWidth * devicePixelRatio;
+      const height = canvas.height = 150 * devicePixelRatio;
+      ctx.clearRect(0, 0, width, height);
+      if (points.length < 2) return;
+
+      const min = Math.min(15, ...points) - 1;
+      const max = Math.max(40, ...points) + 1;
+      const pad = 18 * devicePixelRatio;
+      ctx.lineWidth = 2.5 * devicePixelRatio;
+      ctx.beginPath();
+      points.forEach((value, index) => {
+        const x = pad + index * (width - 2 * pad) / (maxPoints - 1);
+        const y = height - pad - ((value - min) / (max - min)) * (height - 2 * pad);
+        if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.fillStyle = "#64748b";
+      ctx.font = `${11 * devicePixelRatio}px sans-serif`;
+      ctx.fillText(`${points[points.length - 1].toFixed(1)} °C`, pad, pad);
+    }
+
+    window.addEventListener("resize", drawChart);
+    refreshStatus();
+  </script>
+</body>
+</html>
